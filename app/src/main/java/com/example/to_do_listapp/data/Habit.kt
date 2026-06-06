@@ -34,7 +34,8 @@ data class HabitLog(
     val habitId: Int,
     val date: Long, // Start of the day timestamp
     val completedAmount: Int = 0,
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    val isSkipped: Boolean = false
 )
 
 fun isHabitOnDay(habit: Habit, dayTime: Long): Boolean {

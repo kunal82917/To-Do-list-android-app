@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -69,11 +70,13 @@ fun HabitsScreen(habitViewModel: HabitViewModel, modifier: Modifier = Modifier) 
                     HabitCard(
                         habit = habit,
                         isCompleted = log?.isCompleted ?: false,
+                        isSkipped = log?.isSkipped ?: false,
                         completedAmount = log?.completedAmount ?: 0,
                         onToggle = { habitViewModel.toggleHabitCompletion(habit, log, selectedDate) },
                         onIncrement = { habitViewModel.incrementHabitProgress(habit, log, selectedDate) },
                         onDecrement = { habitViewModel.decrementHabitProgress(habit, log, selectedDate) },
-                        onDelete = { habitViewModel.deleteHabit(habit) }
+                        onSkip = { habitViewModel.skipHabit(habit, log, selectedDate) },
+                        onClick = { /* onClick is handled by DashboardScreen, but we need to pass it up */ }
                     )
                 }
             }
@@ -81,54 +84,145 @@ fun HabitsScreen(habitViewModel: HabitViewModel, modifier: Modifier = Modifier) 
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HabitCard(
     habit: Habit,
     isCompleted: Boolean,
+    isSkipped: Boolean,
     completedAmount: Int,
     onToggle: () -> Unit,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
-    onDelete: () -> Unit
+    onSkip: () -> Unit,
+    onClick: () -> Unit
 ) {
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
-    ) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(habit.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                if (habit.description.isNotBlank()) {
-                    Text(habit.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { dismissValue ->
+            when (dismissValue) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onToggle()
+                    false
                 }
-                Spacer(Modifier.height(4.dp))
-                if (habit.goalType == HabitGoalType.NUMERIC) {
-                    Text("$completedAmount / ${habit.goalAmount}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onSkip()
+                    false
                 }
-            }
-
-            if (habit.goalType == HabitGoalType.BOOLEAN) {
-                Checkbox(
-                    checked = isCompleted,
-                    onCheckedChange = { onToggle() },
-                    colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
-                )
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(onClick = onDecrement, modifier = Modifier.size(32.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)) {
-                        Icon(Icons.Default.Remove, "Decrement", modifier = Modifier.size(16.dp))
-                    }
-                    IconButton(onClick = onIncrement, modifier = Modifier.size(32.dp).background(MaterialTheme.colorScheme.primary, CircleShape)) {
-                        Icon(Icons.Default.Add, "Increment", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-            
-            Spacer(Modifier.width(8.dp))
-            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f))
+                else -> false
             }
         }
-    }
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        backgroundContent = {
+            val direction = dismissState.dismissDirection
+            val color = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primaryContainer
+                SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.surfaceVariant
+                else -> Color.Transparent
+            }
+            val icon = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> Icons.Default.Check
+                SwipeToDismissBoxValue.EndToStart -> Icons.Default.Remove
+                else -> Icons.Default.Check
+            }
+            val alignment = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                SwipeToDismissBoxValue.EndToStart -> Alignment.CenterEnd
+                else -> Alignment.CenterStart
+            }
+            val iconColor = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.onPrimaryContainer
+                SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.onSurfaceVariant
+                else -> Color.Transparent
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(vertical = 4.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(color)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = alignment
+            ) {
+                if (direction != SwipeToDismissBoxValue.Settled) {
+                    Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(28.dp))
+                }
+            }
+        },
+        content = {
+            ElevatedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onClick() },
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = if (isSkipped) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    else MaterialTheme.colorScheme.surfaceContainerHighest
+                ),
+                elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (isSkipped) 0.dp else 1.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (habit.goalType == HabitGoalType.BOOLEAN) {
+                        Checkbox(
+                            checked = isCompleted,
+                            onCheckedChange = { onToggle() },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = if (isSkipped) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.primary,
+                                uncheckedColor = if (isSkipped) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        )
+                    } else {
+                        Row(modifier = Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IconButton(
+                                onClick = onDecrement,
+                                modifier = Modifier.size(28.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isSkipped) 0.5f else 1f), CircleShape)
+                            ) {
+                                Icon(Icons.Default.Remove, "Decrement", modifier = Modifier.size(14.dp))
+                            }
+                            IconButton(
+                                onClick = onIncrement,
+                                modifier = Modifier.size(28.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = if (isSkipped) 0.5f else 1f), CircleShape)
+                            ) {
+                                Icon(Icons.Default.Add, "Increment", tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = if (isSkipped) 0.5f else 1f), modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.width(2.dp))
+
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            habit.name,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Normal,
+                                textDecoration = if (isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else androidx.compose.ui.text.style.TextDecoration.None
+                            ),
+                            color = if (isSkipped) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface
+                        )
+                        if (habit.description.isNotBlank()) {
+                            Text(
+                                habit.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isSkipped) 0.5f else 1f)
+                            )
+                        }
+                    }
+
+                    if (habit.goalType == HabitGoalType.NUMERIC) {
+                        Text(
+                            "$completedAmount / ${habit.goalAmount}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isSkipped) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+    )
 }

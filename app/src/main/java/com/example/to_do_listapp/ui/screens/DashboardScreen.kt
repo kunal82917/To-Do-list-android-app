@@ -20,13 +20,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.to_do_listapp.data.Habit
+import com.example.to_do_listapp.data.HabitLog
 import com.example.to_do_listapp.data.Task
 import com.example.to_do_listapp.data.TaskPriority
 import com.example.to_do_listapp.data.isHabitOnDay
 import com.example.to_do_listapp.ui.components.AddEditTaskSheet
 import com.example.to_do_listapp.ui.components.AddEditHabitSheet
 import com.example.to_do_listapp.ui.components.TaskCard
-import com.example.to_do_listapp.ui.screens.HabitCard
 import com.example.to_do_listapp.ui.viewmodel.TaskViewModel
 import com.example.to_do_listapp.ui.viewmodel.HabitViewModel
 import com.example.to_do_listapp.ui.viewmodel.DateFilter
@@ -36,16 +37,13 @@ import java.util.Calendar
 @Composable
 fun DashboardScreen(viewModel: TaskViewModel, habitViewModel: HabitViewModel, modifier: Modifier = Modifier) {
     val tasks by viewModel.filteredTasks.collectAsState()
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val selectedCategory by viewModel.selectedCategory.collectAsState()
-    val selectedPriority by viewModel.selectedPriority.collectAsState()
-    val categories by viewModel.categories.collectAsState()
     val completionStats by viewModel.completionStats.collectAsState()
     val overallStats by viewModel.overallStats.collectAsState()
 
     var showBottomSheet by remember { mutableStateOf(false) }
     var showHabitBottomSheet by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
+    var editingHabit by remember { mutableStateOf<Habit?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val habitSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -111,6 +109,32 @@ fun DashboardScreen(viewModel: TaskViewModel, habitViewModel: HabitViewModel, mo
                     },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
+
+                Spacer(modifier = Modifier.weight(1f))
+                
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                
+                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+
+                TextButton(
+                    onClick = { uriHandler.openUri("https://github.com/kunal82917/To-Do-list-android-app") },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Icon(androidx.compose.material.icons.Icons.Default.Code, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("GitHub Repo", modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                }
+
+                TextButton(
+                    onClick = { uriHandler.openUri("https://kunal01.vercel.app/") },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Icon(androidx.compose.material.icons.Icons.Default.Person, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("My Portfolio", modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                }
+                
+                Spacer(Modifier.height(16.dp))
             }
         }
     ) {
@@ -119,10 +143,6 @@ fun DashboardScreen(viewModel: TaskViewModel, habitViewModel: HabitViewModel, mo
             if (currentTab == 0) {
                 CenterAlignedTopAppBar(
                     title = {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("My Organizer", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-                            Text("Plan your day, achieve your goals", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
                     },
                     navigationIcon = {
                         IconButton(onClick = { coroutineScope.launch { drawerState.open() } }) {
@@ -139,6 +159,7 @@ fun DashboardScreen(viewModel: TaskViewModel, habitViewModel: HabitViewModel, mo
             FloatingActionButton(
                 onClick = {
                     if (currentTab == 3) {
+                        editingHabit = null
                         showHabitBottomSheet = true
                     } else {
                         editingTask = null
@@ -189,38 +210,7 @@ fun DashboardScreen(viewModel: TaskViewModel, habitViewModel: HabitViewModel, mo
                 .background(MaterialTheme.colorScheme.background)
         ) {
             if (currentTab == 0) {
-                // Search + Filters
-                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = searchQuery, onValueChange = { viewModel.setSearchQuery(it) },
-                        placeholder = { Text("Search tasks...") },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                Icon(Icons.Default.Clear, "Clear")
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant
-                        ), singleLine = true
-                    )
-
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = selectedCategory == null, onClick = { viewModel.selectCategory(null) }, label = { Text("All") })
-                        categories.forEach { cat ->
-                            FilterChip(selected = selectedCategory == cat, onClick = { viewModel.selectCategory(cat) }, label = { Text(cat) })
-                        }
-                    }
-
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = selectedPriority == null, onClick = { viewModel.selectPriority(null) }, label = { Text("All Priorities") })
-                        TaskPriority.values().forEach { prio ->
-                            FilterChip(selected = selectedPriority == prio, onClick = { viewModel.selectPriority(prio) }, label = { Text(prio.name) })
-                        }
-                    }
-                }
+                // Search + Filters removed
 
                 // Task List
                 val todayHabits = if (dateFilter == DateFilter.TODAY || dateFilter == DateFilter.INBOX) {
@@ -245,11 +235,16 @@ fun DashboardScreen(viewModel: TaskViewModel, habitViewModel: HabitViewModel, mo
                                 HabitCard(
                                     habit = habit,
                                     isCompleted = log?.isCompleted ?: false,
+                                    isSkipped = log?.isSkipped ?: false,
                                     completedAmount = log?.completedAmount ?: 0,
                                     onToggle = { habitViewModel.toggleHabitCompletion(habit, log, System.currentTimeMillis()) },
                                     onIncrement = { habitViewModel.incrementHabitProgress(habit, log, System.currentTimeMillis()) },
                                     onDecrement = { habitViewModel.decrementHabitProgress(habit, log, System.currentTimeMillis()) },
-                                    onDelete = { habitViewModel.deleteHabit(habit) }
+                                    onSkip = { habitViewModel.skipHabit(habit, log, System.currentTimeMillis()) },
+                                    onClick = { 
+                                        editingHabit = habit
+                                        showHabitBottomSheet = true
+                                    }
                                 )
                             }
                         }
@@ -263,7 +258,6 @@ fun DashboardScreen(viewModel: TaskViewModel, habitViewModel: HabitViewModel, mo
                             items(list, key = { it.id }) { task ->
                                 TaskCard(task = task,
                                     onCheckedChange = { viewModel.toggleTaskCompletion(task) },
-                                    onDelete = { viewModel.deleteTask(task) },
                                     onClick = { editingTask = task; preFilledDueDate = null; showBottomSheet = true }
                                 )
                             }
@@ -292,6 +286,10 @@ fun DashboardScreen(viewModel: TaskViewModel, habitViewModel: HabitViewModel, mo
                         preFilledDueDate = task.dueDate
                         showBottomSheet = true
                     },
+                    onEditHabit = { habit ->
+                        editingHabit = habit
+                        showHabitBottomSheet = true
+                    },
                     onAddTaskForDate = { date ->
                         editingTask = null
                         preFilledDueDate = date
@@ -318,6 +316,7 @@ fun DashboardScreen(viewModel: TaskViewModel, habitViewModel: HabitViewModel, mo
             AddEditTaskSheet(
                 taskToEdit = editingTask,
                 preFilledDueDate = preFilledDueDate,
+                onDelete = if (editingTask != null) { { viewModel.deleteTask(editingTask!!); showBottomSheet = false } } else null,
                 onDismiss = { showBottomSheet = false },
                 onSave = { title, description, notes, dueDate, priority, category, colorLabel, isReminderSet, reminderTime, repeatDays, subtasks, isUrgent, isImportant ->
                     if (editingTask == null) {
@@ -344,9 +343,19 @@ fun DashboardScreen(viewModel: TaskViewModel, habitViewModel: HabitViewModel, mo
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             AddEditHabitSheet(
+                habitToEdit = editingHabit,
+                onDelete = if (editingHabit != null) { { habitViewModel.deleteHabit(editingHabit!!); showHabitBottomSheet = false } } else null,
                 onDismiss = { showHabitBottomSheet = false },
                 onSave = { name, description, freqType, freqVal, goalType, goalAmt, startDate, goalDays, reminderTime ->
-                    habitViewModel.addHabit(name, description, freqType, freqVal, goalType, goalAmt, startDate, goalDays, reminderTime)
+                    if (editingHabit == null) {
+                        habitViewModel.addHabit(name, description, freqType, freqVal, goalType, goalAmt, startDate, goalDays, reminderTime)
+                    } else {
+                        habitViewModel.updateHabit(editingHabit!!.copy(
+                            name = name, description = description, frequencyType = freqType,
+                            frequencyValue = freqVal, goalType = goalType, goalAmount = goalAmt,
+                            startDate = startDate, goalDays = goalDays, reminderTime = reminderTime
+                        ))
+                    }
                     showHabitBottomSheet = false
                 }
             )

@@ -3,6 +3,7 @@ package com.example.to_do_listapp.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,13 +11,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -24,13 +25,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.to_do_listapp.data.Task
+import com.example.to_do_listapp.data.Habit
 import com.example.to_do_listapp.ui.components.TaskCard
 import com.example.to_do_listapp.ui.viewmodel.TaskViewModel
 import com.example.to_do_listapp.ui.viewmodel.HabitViewModel
 import com.example.to_do_listapp.data.isHabitOnDay
-import com.example.to_do_listapp.ui.screens.HabitCard
 import java.text.SimpleDateFormat
 import java.util.*
+
+enum class CalendarViewMode(val displayName: String) {
+    MONTH("Month"),
+    WEEK("Week"),
+    THREE_DAY("3-Day"),
+    DAY("Day")
+}
 
 @Composable
 fun CalendarScreen(
@@ -39,6 +47,7 @@ fun CalendarScreen(
     selectedDate: Long,
     onSelectedDateChange: (Long) -> Unit,
     onEditTask: (Task) -> Unit,
+    onEditHabit: (Habit) -> Unit,
     onAddTaskForDate: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -48,205 +57,311 @@ fun CalendarScreen(
     
     // Calendar state (current selected month/year)
     var currentMonthCalendar by remember { mutableStateOf(Calendar.getInstance().apply { timeInMillis = selectedDate }) }
+    var viewMode by remember { mutableStateOf(CalendarViewMode.MONTH) }
 
     val monthYearFormat = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
     val dayOfMonthFormat = remember { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()) }
 
-    // Re-calculate dates of the current month
-    val daysInMonth = remember(currentMonthCalendar) {
-        getDaysOfMonth(currentMonthCalendar)
+    // Re-calculate dates based on view mode
+    val datesToRender = remember(currentMonthCalendar, selectedDate, viewMode) {
+        when (viewMode) {
+            CalendarViewMode.MONTH -> getDaysOfMonth(currentMonthCalendar)
+            CalendarViewMode.WEEK -> getDaysOfWeek(selectedDate)
+            CalendarViewMode.THREE_DAY -> getDaysOfThreeDay(selectedDate)
+            CalendarViewMode.DAY -> getDaysOfDay(selectedDate)
+        }
+    }
+
+    var dragAccumulator by remember { mutableStateOf(0f) }
+
+    fun navigateBackward() {
+        if (viewMode == CalendarViewMode.MONTH) {
+            val newCal = Calendar.getInstance().apply {
+                timeInMillis = currentMonthCalendar.timeInMillis
+                add(Calendar.MONTH, -1)
+            }
+            currentMonthCalendar = newCal
+        } else {
+            val amountToSubtract = when (viewMode) {
+                CalendarViewMode.WEEK -> 7
+                CalendarViewMode.THREE_DAY -> 3
+                CalendarViewMode.DAY -> 1
+                else -> 0
+            }
+            val newSelected = Calendar.getInstance().apply {
+                timeInMillis = selectedDate
+                add(Calendar.DAY_OF_YEAR, -amountToSubtract)
+            }
+            onSelectedDateChange(newSelected.timeInMillis)
+            currentMonthCalendar = newSelected
+        }
+    }
+
+    fun navigateForward() {
+        if (viewMode == CalendarViewMode.MONTH) {
+            val newCal = Calendar.getInstance().apply {
+                timeInMillis = currentMonthCalendar.timeInMillis
+                add(Calendar.MONTH, 1)
+            }
+            currentMonthCalendar = newCal
+        } else {
+            val amountToAdd = when (viewMode) {
+                CalendarViewMode.WEEK -> 7
+                CalendarViewMode.THREE_DAY -> 3
+                CalendarViewMode.DAY -> 1
+                else -> 0
+            }
+            val newSelected = Calendar.getInstance().apply {
+                timeInMillis = selectedDate
+                add(Calendar.DAY_OF_YEAR, amountToAdd)
+            }
+            onSelectedDateChange(newSelected.timeInMillis)
+            currentMonthCalendar = newSelected
+        }
     }
 
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        // Calendar header (Month selection)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        if (dragAccumulator > 50) {
+                            navigateBackward()
+                        } else if (dragAccumulator < -50) {
+                            navigateForward()
+                        }
+                        dragAccumulator = 0f
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        dragAccumulator += dragAmount
+                    }
+                )
+            }
         ) {
-            Text(
-                text = monthYearFormat.format(currentMonthCalendar.time),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconButton(
-                    onClick = {
-                        val newCal = Calendar.getInstance().apply {
-                            timeInMillis = currentMonthCalendar.timeInMillis
-                            add(Calendar.MONTH, -1)
-                        }
-                        currentMonthCalendar = newCal
-                    }
-                ) {
-                    Icon(Icons.Default.ChevronLeft, "Previous Month", tint = MaterialTheme.colorScheme.primary)
+            // Calendar header (Month selection)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val titleText = if (viewMode == CalendarViewMode.MONTH || viewMode == CalendarViewMode.WEEK) {
+                    monthYearFormat.format(currentMonthCalendar.time)
+                } else {
+                    monthYearFormat.format(Date(selectedDate))
                 }
-                IconButton(
-                    onClick = {
-                        val newCal = Calendar.getInstance().apply {
-                            timeInMillis = currentMonthCalendar.timeInMillis
-                            add(Calendar.MONTH, 1)
-                        }
-                        currentMonthCalendar = newCal
+                Text(
+                    text = titleText,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+
+                var expanded by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { expanded = true }) {
+                        Text(viewMode.displayName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = "Select View Mode", modifier = Modifier.size(20.dp))
                     }
-                ) {
-                    Icon(Icons.Default.ChevronRight, "Next Month", tint = MaterialTheme.colorScheme.primary)
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false }
+                    ) {
+                        CalendarViewMode.values().forEach { mode ->
+                            DropdownMenuItem(
+                                text = { 
+                                    Text(
+                                        text = mode.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (viewMode == mode) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (viewMode == mode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    ) 
+                                },
+                                onClick = {
+                                    viewMode = mode
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
                 }
             }
-        }
 
         // Calendar Grid
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                // Weekday headers (Sun - Sat)
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    val daysOfWeek = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
-                    daysOfWeek.forEach { day ->
-                        Text(
-                            text = day,
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                        )
+        if (viewMode != CalendarViewMode.DAY) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    // Weekday headers
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        if (viewMode == CalendarViewMode.MONTH || viewMode == CalendarViewMode.WEEK) {
+                            val daysOfWeek = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+                            daysOfWeek.forEach { day ->
+                                Text(
+                                    text = day,
+                                    modifier = Modifier.weight(1f),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                )
+                            }
+                        } else if (viewMode == CalendarViewMode.THREE_DAY) {
+                            datesToRender.forEach { dateCalendar ->
+                                if (dateCalendar != null) {
+                                    val dayStr = SimpleDateFormat("EEE", Locale.getDefault()).format(dateCalendar.time)
+                                    Text(
+                                        text = dayStr,
+                                        modifier = Modifier.weight(1f),
+                                        textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                    )
+                                }
+                            }
+                        }
                     }
-                }
-                
-                Spacer(Modifier.height(8.dp))
+                    
+                    Spacer(Modifier.height(8.dp))
 
-                // Days grid (typically 5-6 rows)
-                val rows = daysInMonth.chunked(7)
-                rows.forEach { week ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        week.forEach { dateCalendar ->
-                            if (dateCalendar == null) {
-                                Box(modifier = Modifier.weight(1f).aspectRatio(1f))
-                            } else {
-                                val dayTime = dateCalendar.timeInMillis
-                                val isSelected = isSameDay(dayTime, selectedDate)
-                                val isToday = isSameDay(dayTime, System.currentTimeMillis())
-                                
-                                val dailyTasks = allTasks.filter { task ->
-                                    isTaskOnDay(task, dayTime)
-                                }
-                                val dailyHabits = allHabits.filter { habit ->
-                                    isHabitOnDay(habit, dayTime)
-                                }
-                                val taskCount = dailyTasks.size + dailyHabits.size
-
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1f)
-                                        .padding(2.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when {
-                                                isSelected -> MaterialTheme.colorScheme.primary
-                                                isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                                                else -> Color.Transparent
-                                            }
-                                        )
-                                        .border(
-                                            width = if (isToday && !isSelected) 1.5.dp else 0.dp,
-                                            color = if (isToday && !isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            shape = CircleShape
-                                        )
-                                        .clickable {
-                                            onSelectedDateChange(dayTime)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        Text(
-                                            text = dateCalendar.get(Calendar.DAY_OF_MONTH).toString(),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
-                                            color = when {
-                                                isSelected -> MaterialTheme.colorScheme.onPrimary
-                                                isToday -> MaterialTheme.colorScheme.primary
-                                                else -> MaterialTheme.colorScheme.onSurface
-                                            }
-                                        )
-                                        
-                                        if (taskCount > 0) {
-                                            Spacer(Modifier.height(2.dp))
-                                            // Tiny dot row or count badge
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (isSelected) MaterialTheme.colorScheme.onPrimary
-                                                        else MaterialTheme.colorScheme.primary
-                                                    )
-                                            )
-                                        } else {
-                                            Spacer(Modifier.height(8.dp)) // keeps grid alignment
-                                        }
-                                    }
+                    val columns = if (viewMode == CalendarViewMode.THREE_DAY) 3 else 7
+                    val rows = datesToRender.chunked(columns)
+                    rows.forEach { rowDates ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            rowDates.forEach { dateCalendar ->
+                                if (dateCalendar == null) {
+                                    Box(modifier = Modifier.weight(1f).aspectRatio(1f))
+                                } else {
+                                    val dayTime = dateCalendar.timeInMillis
+                                    val isSelected = isSameDay(dayTime, selectedDate)
+                                    val isToday = isSameDay(dayTime, System.currentTimeMillis())
                                     
-                                    // Number badge if task count > 1
-                                    if (taskCount > 1) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(2.dp),
-                                            contentAlignment = Alignment.TopEnd
+                                    val dailyTasks = allTasks.filter { task ->
+                                        isTaskOnDay(task, dayTime)
+                                    }
+                                    val dailyHabits = allHabits.filter { habit ->
+                                        isHabitOnDay(habit, dayTime)
+                                    }
+                                    val taskCount = dailyTasks.size + dailyHabits.size
+
+                                    // For 3-Day view, boxes would be too large if aspectRatio(1f) is used, so we limit height
+                                    val boxModifier = if (viewMode == CalendarViewMode.THREE_DAY) {
+                                        Modifier.weight(1f).height(60.dp)
+                                    } else {
+                                        Modifier.weight(1f).aspectRatio(1f)
+                                    }
+
+                                    Box(
+                                        modifier = boxModifier
+                                            .padding(2.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                when {
+                                                    isSelected -> MaterialTheme.colorScheme.primary
+                                                    isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                                    else -> Color.Transparent
+                                                }
+                                            )
+                                            .border(
+                                                width = if (isToday && !isSelected) 1.5.dp else 0.dp,
+                                                color = if (isToday && !isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable {
+                                                onSelectedDateChange(dayTime)
+                                                currentMonthCalendar = Calendar.getInstance().apply { timeInMillis = dayTime }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
                                         ) {
+                                            Text(
+                                                text = dateCalendar.get(Calendar.DAY_OF_MONTH).toString(),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
+                                                color = when {
+                                                    isSelected -> MaterialTheme.colorScheme.onPrimary
+                                                    isToday -> MaterialTheme.colorScheme.primary
+                                                    else -> MaterialTheme.colorScheme.onSurface
+                                                }
+                                            )
+                                            
+                                            if (taskCount > 0) {
+                                                Spacer(Modifier.height(2.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                                            else MaterialTheme.colorScheme.primary
+                                                        )
+                                                )
+                                            } else {
+                                                Spacer(Modifier.height(8.dp))
+                                            }
+                                        }
+                                        
+                                        if (taskCount > 1) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(14.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (isSelected) MaterialTheme.colorScheme.onPrimary
-                                                        else MaterialTheme.colorScheme.secondary
-                                                    ),
-                                                contentAlignment = Alignment.Center
+                                                    .fillMaxSize()
+                                                    .padding(2.dp),
+                                                contentAlignment = Alignment.TopEnd
                                             ) {
-                                                Text(
-                                                    text = taskCount.toString(),
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isSelected) MaterialTheme.colorScheme.primary
-                                                            else MaterialTheme.colorScheme.onSecondary
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(14.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                                            else MaterialTheme.colorScheme.secondary
+                                                        ),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = taskCount.toString(),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isSelected) MaterialTheme.colorScheme.primary
+                                                                else MaterialTheme.colorScheme.onSecondary
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
-                        // Pad the remaining days of the week if less than 7
-                        if (week.size < 7) {
-                            val paddingCount = 7 - week.size
-                            repeat(paddingCount) {
-                                Box(modifier = Modifier.weight(1f).aspectRatio(1f))
+                            if (rowDates.size < columns) {
+                                val paddingCount = columns - rowDates.size
+                                repeat(paddingCount) {
+                                    Box(modifier = Modifier.weight(1f).aspectRatio(1f))
+                                }
                             }
                         }
                     }
                 }
             }
+            Spacer(Modifier.height(16.dp))
         }
-
-        Spacer(Modifier.height(16.dp))
+        
+        // End of swipeable area
+        }
 
         // Selected Day Tasks Header
         Row(
@@ -335,11 +450,13 @@ fun CalendarScreen(
                         HabitCard(
                             habit = habit,
                             isCompleted = log?.isCompleted ?: false,
+                            isSkipped = log?.isSkipped ?: false,
                             completedAmount = log?.completedAmount ?: 0,
                             onToggle = { habitViewModel.toggleHabitCompletion(habit, log, selectedDate) },
                             onIncrement = { habitViewModel.incrementHabitProgress(habit, log, selectedDate) },
                             onDecrement = { habitViewModel.decrementHabitProgress(habit, log, selectedDate) },
-                            onDelete = { habitViewModel.deleteHabit(habit) }
+                            onSkip = { habitViewModel.skipHabit(habit, log, selectedDate) },
+                            onClick = { onEditHabit(habit) }
                         )
                     }
                 }
@@ -349,7 +466,6 @@ fun CalendarScreen(
                         TaskCard(
                             task = task,
                             onCheckedChange = { viewModel.toggleTaskCompletion(task) },
-                            onDelete = { viewModel.deleteTask(task) },
                             onClick = { onEditTask(task) }
                         )
                     }
@@ -390,6 +506,50 @@ private fun getDaysOfMonth(monthCal: Calendar): List<Calendar?> {
     }
     
     return days
+}
+
+private fun getDaysOfWeek(selectedDate: Long): List<Calendar?> {
+    val cal = Calendar.getInstance().apply { timeInMillis = selectedDate }
+    cal.set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
+    val days = mutableListOf<Calendar?>()
+    for (i in 0..6) {
+        val dayCal = Calendar.getInstance().apply {
+            timeInMillis = cal.timeInMillis
+            add(Calendar.DAY_OF_YEAR, i)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        days.add(dayCal)
+    }
+    return days
+}
+
+private fun getDaysOfThreeDay(selectedDate: Long): List<Calendar?> {
+    val days = mutableListOf<Calendar?>()
+    for (i in 0..2) {
+        val dayCal = Calendar.getInstance().apply {
+            timeInMillis = selectedDate
+            add(Calendar.DAY_OF_YEAR, i)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        days.add(dayCal)
+    }
+    return days
+}
+
+private fun getDaysOfDay(selectedDate: Long): List<Calendar?> {
+    return listOf(Calendar.getInstance().apply { 
+        timeInMillis = selectedDate
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    })
 }
 
 private fun isSameDay(t1: Long, t2: Long): Boolean {

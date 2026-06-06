@@ -43,6 +43,7 @@ fun AddEditTaskSheet(
              isReminderSet: Boolean, reminderTime: Long?,
              repeatDays: Int, subtasks: String,
              isUrgent: Boolean, isImportant: Boolean) -> Unit,
+    onDelete: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     preFilledDueDate: Long? = null
 ) {
@@ -397,8 +398,14 @@ fun AddEditTaskSheet(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            if (taskToEdit != null && onDelete != null) {
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
+                }
+            }
             OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
             Button(onClick = {
                 if (title.isNotBlank()) {

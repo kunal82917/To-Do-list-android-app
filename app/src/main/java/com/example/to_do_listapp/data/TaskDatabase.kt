@@ -11,7 +11,7 @@ class Converters {
     fun toPriority(priority: String): TaskPriority = TaskPriority.valueOf(priority)
 }
 
-@Database(entities = [Task::class, Habit::class, HabitLog::class], version = 4, exportSchema = false)
+@Database(entities = [Task::class, Habit::class, HabitLog::class], version = 5, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class TaskDatabase : RoomDatabase() {
     abstract val taskDao: TaskDao

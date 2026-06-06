@@ -52,17 +52,28 @@ class HabitViewModel(private val repository: HabitRepository) : ViewModel() {
         viewModelScope.launch {
             if (log == null) {
                 // Create new log
+                val willComplete = true
                 val newLog = HabitLog(
-                    habitId = habit.id, date = date,
-                    completedAmount = if (habit.goalType == HabitGoalType.BOOLEAN) 1 else 0,
-                    isCompleted = habit.goalType == HabitGoalType.BOOLEAN
+                    habitId = habit.id, date = getStartOfDay(date),
+                    completedAmount = if (habit.goalType == HabitGoalType.BOOLEAN) 1 else habit.goalAmount,
+                    isCompleted = true,
+                    isSkipped = false
                 )
                 repository.insertHabitLog(newLog)
             } else {
                 if (habit.goalType == HabitGoalType.BOOLEAN) {
                     repository.updateHabitLog(log.copy(
                         isCompleted = !log.isCompleted,
-                        completedAmount = if (!log.isCompleted) 1 else 0
+                        completedAmount = if (!log.isCompleted) 1 else 0,
+                        isSkipped = false // Reset skip if they manually toggle it
+                    ))
+                } else {
+                    // For numeric habits, toggle between 0 and goalAmount
+                    val willComplete = !log.isCompleted
+                    repository.updateHabitLog(log.copy(
+                        isCompleted = willComplete,
+                        completedAmount = if (willComplete) habit.goalAmount else 0,
+                        isSkipped = false
                     ))
                 }
             }
@@ -75,15 +86,17 @@ class HabitViewModel(private val repository: HabitRepository) : ViewModel() {
                 if (log == null) {
                     val newAmt = 1
                     repository.insertHabitLog(HabitLog(
-                        habitId = habit.id, date = date,
+                        habitId = habit.id, date = getStartOfDay(date),
                         completedAmount = newAmt,
-                        isCompleted = newAmt >= habit.goalAmount
+                        isCompleted = newAmt >= habit.goalAmount,
+                        isSkipped = false
                     ))
                 } else {
                     val newAmt = log.completedAmount + 1
                     repository.updateHabitLog(log.copy(
                         completedAmount = newAmt,
-                        isCompleted = newAmt >= habit.goalAmount
+                        isCompleted = newAmt >= habit.goalAmount,
+                        isSkipped = false
                     ))
                 }
             }
@@ -97,6 +110,23 @@ class HabitViewModel(private val repository: HabitRepository) : ViewModel() {
                 repository.updateHabitLog(log.copy(
                     completedAmount = newAmt,
                     isCompleted = newAmt >= habit.goalAmount
+                ))
+            }
+        }
+    }
+
+    fun skipHabit(habit: Habit, log: HabitLog?, date: Long) {
+        viewModelScope.launch {
+            if (log == null) {
+                repository.insertHabitLog(HabitLog(
+                    habitId = habit.id, date = getStartOfDay(date),
+                    isSkipped = true
+                ))
+            } else {
+                repository.updateHabitLog(log.copy(
+                    isSkipped = true,
+                    isCompleted = false,
+                    completedAmount = 0
                 ))
             }
         }

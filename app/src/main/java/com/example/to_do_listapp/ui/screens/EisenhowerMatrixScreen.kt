@@ -6,11 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.AssignmentInd
-import androidx.compose.material.icons.filled.DeleteOutline
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -51,9 +47,7 @@ fun EisenhowerMatrixScreen(
     ) {
         Row(modifier = Modifier.weight(1f)) {
             MatrixQuadrant(
-                title = "Do First",
-                subtitle = "Urgent & Important",
-                icon = Icons.Default.Warning,
+                title = "Urgent & Important",
                 color = Color(0xFFEF4444),
                 tasks = urgentImportant,
                 viewModel = viewModel,
@@ -61,9 +55,7 @@ fun EisenhowerMatrixScreen(
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
             MatrixQuadrant(
-                title = "Schedule",
-                subtitle = "Not Urgent & Important",
-                icon = Icons.Default.Schedule,
+                title = "Not Urgent & Important",
                 color = Color(0xFF3B82F6),
                 tasks = notUrgentImportant,
                 habits = allHabits,
@@ -74,9 +66,7 @@ fun EisenhowerMatrixScreen(
         }
         Row(modifier = Modifier.weight(1f)) {
             MatrixQuadrant(
-                title = "Delegate",
-                subtitle = "Urgent & Not Important",
-                icon = Icons.Default.AssignmentInd,
+                title = "Urgent & Unimportant",
                 color = Color(0xFFF59E0B),
                 tasks = urgentNotImportant,
                 viewModel = viewModel,
@@ -84,9 +74,7 @@ fun EisenhowerMatrixScreen(
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
             MatrixQuadrant(
-                title = "Don't Do",
-                subtitle = "Not Urgent & Not Important",
-                icon = Icons.Default.DeleteOutline,
+                title = "Not Urgent & Unimportant",
                 color = Color(0xFF6B7280),
                 tasks = notUrgentNotImportant,
                 viewModel = viewModel,
@@ -100,8 +88,6 @@ fun EisenhowerMatrixScreen(
 @Composable
 fun MatrixQuadrant(
     title: String,
-    subtitle: String,
-    icon: ImageVector,
     color: Color,
     tasks: List<Task>,
     habits: List<Habit> = emptyList(),
@@ -118,20 +104,8 @@ fun MatrixQuadrant(
         Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
             // Header
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = color.copy(alpha = 0.15f),
-                    contentColor = color,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text(subtitle, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = color)
                 }
                 Surface(
                     shape = CircleShape,
@@ -178,12 +152,25 @@ fun MatrixQuadrant(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
-                                Text(task.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                                if (task.dueDate != null) {
-                                    Spacer(Modifier.height(2.dp))
-                                    Text("Due: ${java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(task.dueDate))}", 
-                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = MaterialTheme.colorScheme.primary)
+                            Row(modifier = Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = task.isCompleted,
+                                    onCheckedChange = { viewModel.toggleTaskCompletion(task) }
+                                )
+                                Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                    Text(
+                                        task.title, 
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            textDecoration = if (task.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else androidx.compose.ui.text.style.TextDecoration.None
+                                        ), 
+                                        fontWeight = FontWeight.SemiBold, 
+                                        maxLines = 2
+                                    )
+                                    if (task.dueDate != null) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text("Due: ${java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(task.dueDate))}", 
+                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = MaterialTheme.colorScheme.primary)
+                                    }
                                 }
                             }
                         }

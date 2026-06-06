@@ -11,33 +11,52 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.to_do_listapp.data.Habit
 import com.example.to_do_listapp.data.HabitFrequencyType
 import com.example.to_do_listapp.data.HabitGoalType
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddEditHabitSheet(
     onDismiss: () -> Unit,
+    habitToEdit: Habit? = null,
+    onDelete: (() -> Unit)? = null,
     onSave: (
         name: String, description: String, freqType: HabitFrequencyType, freqVal: String,
         goalType: HabitGoalType, goalAmt: Int, startDate: Long, goalDays: Int, reminderTime: Long?
     ) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var name by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var frequencyType by remember { mutableStateOf(HabitFrequencyType.DAILY_SPECIFIC_DAYS) }
-    var goalType by remember { mutableStateOf(HabitGoalType.BOOLEAN) }
-    var goalAmountStr by remember { mutableStateOf("1") }
-    var selectedDays by remember { mutableStateOf(setOf(1,2,3,4,5,6,7)) }
-    var timesPerWeek by remember { mutableStateOf("3") }
-    var intervalDays by remember { mutableStateOf("2") }
+    var name by remember(habitToEdit) { mutableStateOf(habitToEdit?.name ?: "") }
+    var description by remember(habitToEdit) { mutableStateOf(habitToEdit?.description ?: "") }
+    var frequencyType by remember(habitToEdit) { mutableStateOf(habitToEdit?.frequencyType ?: HabitFrequencyType.DAILY_SPECIFIC_DAYS) }
+    var goalType by remember(habitToEdit) { mutableStateOf(habitToEdit?.goalType ?: HabitGoalType.BOOLEAN) }
+    var goalAmountStr by remember(habitToEdit) { mutableStateOf(habitToEdit?.goalAmount?.toString() ?: "1") }
+    
+    var selectedDays by remember(habitToEdit) { 
+        mutableStateOf(
+            if (habitToEdit?.frequencyType == HabitFrequencyType.DAILY_SPECIFIC_DAYS) {
+                habitToEdit.frequencyValue.split(",").mapNotNull { it.toIntOrNull() }.toSet()
+            } else setOf(1,2,3,4,5,6,7)
+        )
+    }
+    var timesPerWeek by remember(habitToEdit) { 
+        mutableStateOf(
+            if (habitToEdit?.frequencyType == HabitFrequencyType.WEEKLY_COUNT) habitToEdit.frequencyValue else "3"
+        ) 
+    }
+    var intervalDays by remember(habitToEdit) { 
+        mutableStateOf(
+            if (habitToEdit?.frequencyType == HabitFrequencyType.INTERVAL_DAYS) habitToEdit.frequencyValue else "2"
+        ) 
+    }
+    var goalDaysStr by remember(habitToEdit) { mutableStateOf(habitToEdit?.goalDays?.toString() ?: "21") }
     
     val daysOfWeek = listOf(
         1 to "Sun", 2 to "Mon", 3 to "Tue", 4 to "Wed", 5 to "Thu", 6 to "Fri", 7 to "Sat"
     )
-    
-    var goalDaysStr by remember { mutableStateOf("21") } // e.g. 21 days
     
     Column(
         modifier = modifier
@@ -52,7 +71,7 @@ fun AddEditHabitSheet(
                 .padding(horizontal = 24.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text("Add Habit", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(if (habitToEdit != null) "Edit Habit" else "Add Habit", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             
             OutlinedTextField(
                 value = name, onValueChange = { name = it },
@@ -131,8 +150,14 @@ fun AddEditHabitSheet(
         HorizontalDivider()
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
+            if (habitToEdit != null && onDelete != null) {
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete Habit", tint = MaterialTheme.colorScheme.error)
+                }
+            }
             OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
             Button(onClick = {
                 if (name.isNotBlank()) {
